@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex" />
+  <title>Maze Mischief</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; margin: 0; }
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: radial-gradient(circle at 50% 30%, #182647, #070d1c 70%);
+      color: #eef4ff;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      text-align: center;
+    }
+    main { max-width: 360px; display: flex; flex-direction: column; gap: 14px; align-items: center; }
+    h1 {
+      font-size: 2.6rem;
+      line-height: 0.95;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+      background: linear-gradient(180deg, #fff3c4, #ffd166 55%, #ff9f43);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    p { color: #93a8c8; line-height: 1.45; }
+    .status { color: #eef4ff; font-weight: 700; }
+    .dots::after { content: ""; animation: dots 1.2s steps(4) infinite; }
+    @keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+    a.btn, button {
+      display: inline-block;
+      padding: 13px 22px;
+      border: 0;
+      border-radius: 14px;
+      background: linear-gradient(90deg, #ffd166, #ff4d6d);
+      color: #111;
+      font: inherit;
+      font-weight: 900;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .hidden { display: none; }
+    .tiny { font-size: 0.8rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>MAZE<br />MISCHIEF</h1>
+    <p id="status" class="status dots">Finding the game</p>
+    <p id="help" class="hidden"></p>
+    <a id="go" class="btn hidden" href="#">Join the game</a>
+    <button id="retry" class="hidden" type="button">Try again</button>
+    <p class="tiny">Make sure you're on the same Wi-Fi as the host.</p>
+  </main>
+  <script>
+    // The host phone writes where today's game is into host.json (through
+    // GitHub's API) whenever it starts or stops hosting. This page reads it
+    // and forwards there. It only ever forwards to a home-network address,
+    // so a changed file can't send anyone to a random website.
+    (function () {
+      var REPO = "nathanfx330/maze-mischief-join";
+      var SOURCES = [
+        // GitHub's API serves the latest version straight away.
+        { url: "https://api.github.com/repos/" + REPO + "/contents/host.json?ref=main",
+          headers: { Accept: "application/vnd.github.raw+json" } },
+        // Fallback if the API is busy: may be a few minutes behind.
+        { url: "https://raw.githubusercontent.com/" + REPO + "/main/host.json?t=" + Date.now(), headers: {} },
+      ];
+      var LAN = /^http:\/\/(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}):\d{2,5}\/?$/;
+
+      var statusEl = document.getElementById("status");
+      var helpEl = document.getElementById("help");
+      var goEl = document.getElementById("go");
+      var retryEl = document.getElementById("retry");
+
+      function show(status, help, opts) {
+        statusEl.textContent = status;
+        statusEl.classList.toggle("dots", Boolean(opts && opts.busy));
+        helpEl.textContent = help || "";
+        helpEl.classList.toggle("hidden", !help);
+        retryEl.classList.toggle("hidden", !(opts && opts.retry));
+      }
+
+      function load(i) {
+        if (i >= SOURCES.length) {
+          show("Couldn't reach the internet.", "Check you're connected to Wi-Fi, then try again. Or scan the code on the host's phone.", { retry: true });
+          return;
+        }
+        var src = SOURCES[i];
+        fetch(src.url, { headers: src.headers, cache: "no-store" })
+          .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+          .then(handle)
+          .catch(function () { load(i + 1); });
+      }
+
+      function handle(info) {
+        var url = info && typeof info.url === "string" ? info.url.trim() : "";
+        if (info && info.status === "open" && LAN.test(url)) {
+          var target = url.replace(/\/?$/, "/");
+          goEl.href = target;
+          goEl.classList.remove("hidden");
+          show("Joining the game", null, { busy: true });
+          window.location.replace(target);
+          return;
+        }
+        show("The game isn't open yet.", "Ask the host to start Maze Mischief, then try again.", { retry: true });
+      }
+
+      retryEl.addEventListener("click", function () {
+        show("Finding the game", null, { busy: true });
+        goEl.classList.add("hidden");
+        load(0);
+      });
+      load(0);
+    })();
+  </script>
+</body>
+</html>
